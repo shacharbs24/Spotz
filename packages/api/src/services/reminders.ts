@@ -69,7 +69,11 @@ export async function sendDueAppointmentReminders(
   opts: { dryRun?: boolean } = {},
 ): Promise<ReminderRunSummary> {
   const dryRun = opts.dryRun ?? false;
-  const appBaseUrl = resolveReminderAppBaseUrl(process.env);
+  const appBaseUrl = resolveReminderAppBaseUrl({
+    APP_BASE_URL: process.env.APP_BASE_URL,
+    VERCEL_ENV: process.env.VERCEL_ENV,
+    VERCEL_PROJECT_PRODUCTION_URL: process.env.VERCEL_PROJECT_PRODUCTION_URL,
+  });
 
   // Every appointment enters the due window exactly once at startAt - 24h.
   // Hourly runs and the unique message row make catch-up safe after a missed run.
