@@ -7,6 +7,7 @@ import {
   getReminderWindowEnd,
   isReminderRetryEligible,
   normalizeAppBaseUrl,
+  resolveReminderAppBaseUrl,
 } from "../src/services/reminder-policy";
 
 const now = new Date("2026-08-24T08:00:00.000Z");
@@ -62,6 +63,32 @@ test("builds a tokenized confirmation link safely", () => {
   assert.equal(
     buildConfirmationUrl("https://spotz.example", "appointment id", "a+b/c="),
     "https://spotz.example/b/confirm/appointment%20id?token=a%2Bb%2Fc%3D",
+  );
+});
+
+test("uses the Vercel production domain instead of a development tunnel", () => {
+  assert.equal(
+    resolveReminderAppBaseUrl({
+      VERCEL_ENV: "production",
+      VERCEL_PROJECT_PRODUCTION_URL: "spotz.example",
+      APP_BASE_URL: "https://old-tunnel.ngrok-free.dev",
+    }),
+    "https://spotz.example",
+  );
+});
+
+test("keeps the configured URL outside Vercel production", () => {
+  assert.equal(
+    resolveReminderAppBaseUrl({
+      VERCEL_ENV: "preview",
+      VERCEL_PROJECT_PRODUCTION_URL: "spotz.example",
+      APP_BASE_URL: "https://preview.example/",
+    }),
+    "https://preview.example",
+  );
+  assert.equal(
+    resolveReminderAppBaseUrl({ APP_BASE_URL: "http://localhost:3000" }),
+    "http://localhost:3000",
   );
 });
 

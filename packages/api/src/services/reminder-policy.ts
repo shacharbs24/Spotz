@@ -19,6 +19,19 @@ export function normalizeAppBaseUrl(value: string | undefined): string {
   return baseUrl;
 }
 
+export function resolveReminderAppBaseUrl(env: {
+  APP_BASE_URL?: string;
+  VERCEL_ENV?: string;
+  VERCEL_PROJECT_PRODUCTION_URL?: string;
+}): string {
+  const productionHost = env.VERCEL_PROJECT_PRODUCTION_URL?.trim();
+  if (env.VERCEL_ENV === "production" && productionHost) {
+    return normalizeAppBaseUrl(`https://${productionHost}`);
+  }
+
+  return normalizeAppBaseUrl(env.APP_BASE_URL);
+}
+
 export function getReminderWindowEnd(now: Date): Date {
   return new Date(now.getTime() + REMINDER_WINDOW_MS);
 }

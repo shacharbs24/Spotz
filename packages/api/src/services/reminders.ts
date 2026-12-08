@@ -9,7 +9,7 @@ import {
   getNextReminderRetryAt,
   getReminderWindowEnd,
   isReminderRetryEligible,
-  normalizeAppBaseUrl,
+  resolveReminderAppBaseUrl,
 } from "./reminder-policy";
 
 /**
@@ -69,7 +69,7 @@ export async function sendDueAppointmentReminders(
   opts: { dryRun?: boolean } = {},
 ): Promise<ReminderRunSummary> {
   const dryRun = opts.dryRun ?? false;
-  const appBaseUrl = normalizeAppBaseUrl(process.env.APP_BASE_URL);
+  const appBaseUrl = resolveReminderAppBaseUrl(process.env);
 
   // Every appointment enters the due window exactly once at startAt - 24h.
   // Hourly runs and the unique message row make catch-up safe after a missed run.
