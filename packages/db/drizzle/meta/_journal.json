@@ -155,6 +155,13 @@
       "when": 1795678047028,
       "tag": "0021_owner-approval",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1796722777158,
+      "tag": "0022_whatsapp-reminder-preferences",
+      "breakpoints": true
     }
   ]
 }

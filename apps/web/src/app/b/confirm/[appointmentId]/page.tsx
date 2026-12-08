@@ -1,6 +1,9 @@
 import { notFound } from "next/navigation";
 import { getServerCaller } from "@/trpc/server";
-import { ConfirmActions } from "@/components/public/ConfirmActions";
+import {
+  ConfirmActions,
+  ReminderOptOut,
+} from "@/components/public/ConfirmActions";
 
 interface ConfirmPageProps {
   params: Promise<{ appointmentId: string }>;
@@ -80,6 +83,11 @@ export default async function ConfirmAppointmentPage({
             token={token}
             initialStatus={details.status}
             initialArrivalConfirmed={details.arrivalConfirmed}
+          />
+          <ReminderOptOut
+            appointmentId={details.id}
+            token={token}
+            canUnsubscribe={details.canUnsubscribeWhatsApp}
           />
         </div>
       </div>

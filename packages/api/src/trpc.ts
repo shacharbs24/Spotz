@@ -7,6 +7,8 @@ export interface AuthUser {
   fullName: string | null;
   phone: string | null;
   ownerAccessGranted: boolean;
+  whatsappReminderPhone: string | null;
+  whatsappReminderPreferenceAt: Date | null;
 }
 
 /**

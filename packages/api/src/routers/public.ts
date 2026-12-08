@@ -1,4 +1,4 @@
-import { eq, and, asc, sql } from "drizzle-orm";
+import { eq, and, asc, lte, sql } from "drizzle-orm";
 import { z } from "zod";
 import { DateTime } from "luxon";
 import { TRPCError } from "@trpc/server";
@@ -12,6 +12,7 @@ import {
 import { normalizeIsraeliPhone } from "../lib/phone";
 import { getBookingOwnerName } from "../lib/booking-owner-name";
 import { hasDatabaseErrorCode } from "../lib/database-errors";
+import { reminderPreferenceValues } from "../lib/whatsapp-reminder-preference";
 import {
   loadBookingSchedule,
   slotsForDay,
@@ -114,6 +115,10 @@ async function findBookableCalendar(
 }
 
 const staffChangedMessage = "רשימת הצוות השתנתה. רעננו את הדף ובחרו איש צוות.";
+const appointmentLink = z.object({
+  appointmentId: z.string().uuid(),
+  token: z.string().uuid(),
+});
 
 /**
  * Unauthenticated, read-only + booking endpoints for the public surface.
@@ -434,6 +439,31 @@ export const publicRouter = router({
               status: tables.appointments.status,
             });
 
+          if (input.whatsappReminders !== undefined) {
+            const [updated] = await tx
+              .update(tables.users)
+              .set(
+                reminderPreferenceValues(
+                  input.whatsappReminders ? phone : null,
+                ),
+              )
+              .where(
+                and(
+                  eq(tables.users.id, linkedUserId),
+                  input.whatsappReminders && user.phone
+                    ? eq(tables.users.phone, user.phone)
+                    : undefined,
+                ),
+              )
+              .returning({ id: tables.users.id });
+            if (!updated) {
+              throw new TRPCError({
+                code: "CONFLICT",
+                message: "פרטי החשבון השתנו. רעננו ונסו שוב.",
+              });
+            }
+          }
+
           return created;
         });
       } catch (error) {
@@ -458,12 +488,7 @@ export const publicRouter = router({
 
   /** Appointment details for the confirmation page, guarded by its bearer token. */
   getAppointmentDetails: publicProcedure
-    .input(
-      z.object({
-        appointmentId: z.string().uuid(),
-        token: z.string().uuid(),
-      }),
-    )
+    .input(appointmentLink)
     .query(async ({ input }) => {
       const [row] = await db
         .select({
@@ -476,6 +501,7 @@ export const publicRouter = router({
           clientName: tables.clients.fullName,
           serviceName: tables.services.name,
           staffName: tables.staffMembers.name,
+          reminderRecipient: tables.appointmentMessages.recipientPhone,
           businessName: tables.businesses.name,
           timezone: tables.businesses.timezone,
         })
@@ -496,6 +522,18 @@ export const publicRouter = router({
           tables.staffMembers,
           eq(tables.appointments.staffMemberId, tables.staffMembers.id),
         )
+        .leftJoin(
+          tables.appointmentMessages,
+          and(
+            eq(
+              tables.appointmentMessages.appointmentId,
+              tables.appointments.id,
+            ),
+            eq(tables.appointmentMessages.type, "REMINDER_24H"),
+            eq(tables.appointmentMessages.channel, "WHATSAPP"),
+            eq(tables.appointmentMessages.status, "SENT"),
+          ),
+        )
         .where(
           and(
             eq(tables.appointments.id, input.appointmentId),
@@ -514,6 +552,7 @@ export const publicRouter = router({
         id: row.id,
         status: row.status,
         arrivalConfirmed: row.arrivalConfirmedAt !== null,
+        canUnsubscribeWhatsApp: Boolean(row.reminderRecipient),
         clientName: row.clientName,
         serviceName: row.serviceName,
         staffName: row.staffName,
@@ -529,16 +568,75 @@ export const publicRouter = router({
       };
     }),
 
+  /** A delivered reminder may turn off consent for its original recipient. */
+  unsubscribeWhatsAppReminder: publicProcedure
+    .input(appointmentLink)
+    .mutation(async ({ input }) => {
+      const [delivery] = await db
+        .select({
+          userId: tables.clients.userId,
+          phone: tables.appointmentMessages.recipientPhone,
+          sentAt: tables.appointmentMessages.sentAt,
+        })
+        .from(tables.appointments)
+        .innerJoin(
+          tables.clients,
+          eq(tables.appointments.clientId, tables.clients.id),
+        )
+        .innerJoin(
+          tables.appointmentMessages,
+          eq(tables.appointments.id, tables.appointmentMessages.appointmentId),
+        )
+        .where(
+          and(
+            eq(tables.appointments.id, input.appointmentId),
+            eq(tables.appointments.confirmationToken, input.token),
+            eq(tables.appointmentMessages.type, "REMINDER_24H"),
+            eq(tables.appointmentMessages.channel, "WHATSAPP"),
+            eq(tables.appointmentMessages.status, "SENT"),
+          ),
+        );
+      if (!delivery?.userId || !delivery.phone || !delivery.sentAt) {
+        throw new TRPCError({
+          code: "NOT_FOUND",
+          message: "אפשר לעדכן את התזכורות דרך האזור האישי.",
+        });
+      }
+
+      // An older link cannot revoke a later consent or a new phone number.
+      const [updated] = await db
+        .update(tables.users)
+        .set(reminderPreferenceValues(null))
+        .where(
+          and(
+            eq(tables.users.id, delivery.userId),
+            eq(tables.users.whatsappReminderPhone, delivery.phone),
+            lte(tables.users.whatsappReminderPreferenceAt, delivery.sentAt),
+          ),
+        )
+        .returning({ id: tables.users.id });
+
+      if (!updated) {
+        const [current] = await db
+          .select({ phone: tables.users.whatsappReminderPhone })
+          .from(tables.users)
+          .where(eq(tables.users.id, delivery.userId));
+        if (current?.phone) {
+          throw new TRPCError({
+            code: "CONFLICT",
+            message: "העדפת התזכורות עודכנה מאז. אפשר לשנות אותה באזור האישי.",
+          });
+        }
+      }
+      return { disabled: true };
+    }),
+
   /**
    * Client-facing status update from the private confirmation link.
    */
   updateAppointmentStatusPublic: publicProcedure
     .input(
-      z.object({
-        appointmentId: z.string().uuid(),
-        token: z.string().uuid(),
-        status: z.enum(["CONFIRMED", "CANCELLED"]),
-      }),
+      appointmentLink.extend({ status: z.enum(["CONFIRMED", "CANCELLED"]) }),
     )
     .mutation(async ({ input }) => {
       const [appointment] = await db

@@ -44,6 +44,10 @@ export const users = pgTable("users", {
   email: text("email").notNull(),
   fullName: text("full_name"),
   phone: text("phone"),
+  whatsappReminderPhone: text("whatsapp_reminder_phone"),
+  whatsappReminderPreferenceAt: timestamp("whatsapp_reminder_preference_at", {
+    withTimezone: true,
+  }),
   role: userRole("role").notNull().default("CLIENT"),
   ownerAccessGranted: boolean("owner_access_granted").notNull().default(false),
   ownerApprovedAt: timestamp("owner_approved_at", { withTimezone: true }),
@@ -351,6 +355,7 @@ export const appointmentMessages = pgTable(
     nextAttemptAt: timestamp("next_attempt_at", { withTimezone: true }),
     scheduledFor: timestamp("scheduled_for", { withTimezone: true }).notNull(),
     sentAt: timestamp("sent_at", { withTimezone: true }),
+    recipientPhone: text("recipient_phone"),
     providerMessageId: text("provider_message_id"),
     errorMessage: text("error_message"),
     createdAt: timestamp("created_at", { withTimezone: true })

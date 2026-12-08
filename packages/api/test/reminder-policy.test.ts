@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { getWhatsAppReminderStatus } from "../src/lib/whatsapp-reminder-preference";
 import {
   buildConfirmationUrl,
   getNextReminderRetryAt,
@@ -9,6 +10,33 @@ import {
 } from "../src/services/reminder-policy";
 
 const now = new Date("2026-08-24T08:00:00.000Z");
+
+test("requires a first choice and limits reminder consent to the accepted phone", () => {
+  const profile = {
+    phone: "0501234567",
+    whatsappReminderPhone: null,
+    whatsappReminderPreferenceAt: null,
+  };
+  assert.equal(getWhatsAppReminderStatus(profile), "unasked");
+  assert.equal(
+    getWhatsAppReminderStatus({
+      ...profile,
+      whatsappReminderPreferenceAt: now,
+    }),
+    "disabled",
+  );
+
+  const optedIn = {
+    ...profile,
+    whatsappReminderPhone: "972501234567",
+    whatsappReminderPreferenceAt: now,
+  };
+  assert.equal(getWhatsAppReminderStatus(optedIn), "enabled");
+  assert.equal(
+    getWhatsAppReminderStatus({ ...optedIn, phone: "0521234567" }),
+    "unasked",
+  );
+});
 
 test("accepts only absolute HTTP(S) application URLs", () => {
   assert.equal(

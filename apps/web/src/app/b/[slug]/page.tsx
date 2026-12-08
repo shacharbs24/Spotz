@@ -149,6 +149,7 @@ export default async function PublicBusinessPage({
           minBookingDate={business.minBookingDate}
           maxBookingDate={business.maxBookingDate}
           authState={authState}
+          whatsappReminderStatus={profile?.whatsappReminderStatus ?? "unasked"}
           slug={slug}
           resumeServiceId={resumeServiceId}
         />

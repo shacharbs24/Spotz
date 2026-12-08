@@ -6,7 +6,11 @@ import { SignInButton } from "@clerk/nextjs";
 import { QueryFailure } from "@/components/ui/QueryFailure";
 import { formatDuration, formatPrice } from "@/lib/format";
 import { trpc } from "@/trpc/client";
-import type { PublicBusinessData, PublicService } from "@/trpc/types";
+import type {
+  PublicBusinessData,
+  PublicService,
+  RouterOutputs,
+} from "@/trpc/types";
 import { BookingCalendar, formatBookingDate } from "./BookingCalendar";
 
 export type BookingAuthState = "guest" | "needs-onboarding" | "ready";
@@ -19,6 +23,7 @@ interface PublicServicesProps {
   minBookingDate: string;
   maxBookingDate: string;
   authState: BookingAuthState;
+  whatsappReminderStatus: RouterOutputs["me"]["getProfile"]["whatsappReminderStatus"];
   slug: string;
   resumeServiceId?: string;
 }
@@ -75,6 +80,7 @@ function BookingFlow({
   minBookingDate,
   maxBookingDate,
   authState,
+  whatsappReminderStatus,
   slug,
   resumeServiceId,
 }: PublicServicesProps) {
@@ -84,6 +90,7 @@ function BookingFlow({
   const [month, setMonth] = useState(minBookingDate.slice(0, 7));
   const [date, setDate] = useState<string | null>(null);
   const [time, setTime] = useState<string | null>(null);
+  const [reminderStatus, setReminderStatus] = useState(whatsappReminderStatus);
   const panelRef = useRef<HTMLDivElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const focusHeading = useRef(Boolean(resumeServiceId));
@@ -103,11 +110,15 @@ function BookingFlow({
     { enabled: step >= 3 && Boolean(service && staff && date) },
   );
   const appointment = trpc.public.createAppointment.useMutation({
-    onSuccess: () => {
+    onSuccess: (_, { whatsappReminders }) => {
       focusHeading.current = true;
       void utils.public.getAvailableSlots.invalidate();
       void utils.public.getAvailableDates.invalidate();
       void utils.me.getMyAppointments.invalidate();
+      if (whatsappReminders !== undefined) {
+        setReminderStatus(whatsappReminders ? "enabled" : "disabled");
+        void utils.me.getProfile.invalidate();
+      }
     },
     onError: () => {
       void utils.public.getAvailableSlots.invalidate();
@@ -159,7 +170,7 @@ function BookingFlow({
     time && !slotsQuery.isError && slotsQuery.data?.includes(time),
   );
 
-  function confirmBooking() {
+  function confirmBooking(whatsappReminders?: boolean) {
     if (
       !service ||
       !staff ||
@@ -169,7 +180,7 @@ function BookingFlow({
       appointment.isPending
     )
       return;
-    appointment.mutate({ ...calendarInput, date, time });
+    appointment.mutate({ ...calendarInput, date, time, whatsappReminders });
   }
 
   const booked = appointment.data;
@@ -387,14 +398,51 @@ function BookingFlow({
               "השעה כבר אינה פנויה. חזרו לבחירת שעה."}
           </p>
         ) : null}
-        <button
-          type="button"
-          className="action-primary"
-          disabled={!stillAvailable || appointment.isPending}
-          onClick={confirmBooking}
-        >
-          {appointment.isPending ? "שומרים את התור…" : "אישור וקביעת תור"}
-        </button>
+        {reminderStatus === "unasked" ? (
+          <div className="grid gap-2">
+            <p className="text-sm leading-6 text-ink-muted">
+              אפשר לקבל מ־Spotz תזכורת ב־WhatsApp לפני כל תור, למספר שבפרופיל.
+              אפשר להפסיק את התזכורות בכל עת באזור האישי.
+            </p>
+            <button
+              type="button"
+              className="action-primary"
+              disabled={!stillAvailable || appointment.isPending}
+              onClick={() => confirmBooking(true)}
+            >
+              {appointment.isPending && appointment.variables?.whatsappReminders
+                ? "שומרים את התור…"
+                : "קביעת תור וקבלת תזכורות ב־WhatsApp"}
+            </button>
+            <button
+              type="button"
+              className="min-h-11 rounded-lg border border-line px-4 text-sm font-semibold text-owner hover:bg-owner-soft disabled:opacity-60"
+              disabled={!stillAvailable || appointment.isPending}
+              onClick={() => confirmBooking(false)}
+            >
+              {appointment.isPending &&
+              appointment.variables?.whatsappReminders === false
+                ? "שומרים את התור…"
+                : "קביעת תור בלבד"}
+            </button>
+          </div>
+        ) : (
+          <>
+            {reminderStatus === "enabled" && (
+              <p className="text-sm text-ink-muted">
+                תזכורת תישלח ב־WhatsApp לפני התור.
+              </p>
+            )}
+            <button
+              type="button"
+              className="action-primary"
+              disabled={!stillAvailable || appointment.isPending}
+              onClick={() => confirmBooking()}
+            >
+              {appointment.isPending ? "שומרים את התור…" : "אישור וקביעת תור"}
+            </button>
+          </>
+        )}
       </div>
     );
   }

@@ -11,6 +11,8 @@ const userColumns = {
   fullName: tables.users.fullName,
   phone: tables.users.phone,
   ownerAccessGranted: tables.users.ownerAccessGranted,
+  whatsappReminderPhone: tables.users.whatsappReminderPhone,
+  whatsappReminderPreferenceAt: tables.users.whatsappReminderPreferenceAt,
 } as const;
 
 /**

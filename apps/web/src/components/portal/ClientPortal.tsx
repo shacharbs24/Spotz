@@ -8,6 +8,7 @@ import { formatPrice } from "@/lib/format";
 import { Modal } from "@/components/ui/Modal";
 import { QueryFailure } from "@/components/ui/QueryFailure";
 import { ReviewForm } from "./ReviewForm";
+import { WhatsAppReminderSettings } from "./WhatsAppReminderSettings";
 import type { ClientAppointment, MyBusiness } from "@/trpc/types";
 import type { AppointmentStatus } from "@spotz/api/schemas/appointment";
 
@@ -158,6 +159,7 @@ export function ClientPortal({ name }: { name: string | null }) {
         </section>
       )}
 
+      <WhatsAppReminderSettings />
       <Modal
         open={reviewingId !== null}
         onClose={() => setReviewingId(null)}

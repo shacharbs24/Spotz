@@ -5,6 +5,11 @@ import { TRPCError } from "@trpc/server";
 import { db, tables } from "@spotz/db";
 import { router, protectedProcedure } from "../trpc";
 import { getOwnerApprovalContactPhone } from "../services/owner-approval";
+import { normalizeIsraeliPhone } from "../lib/phone";
+import {
+  getWhatsAppReminderStatus,
+  reminderPreferenceValues,
+} from "../lib/whatsapp-reminder-preference";
 import { updateProfileSchema } from "../schemas/profile";
 
 const PAST_PAGE_SIZE = 10;
@@ -39,14 +44,54 @@ export const meRouter = router({
           fullName: user.fullName,
           phone: user.phone,
           ownerAccessGranted: user.ownerAccessGranted,
+          whatsappReminderStatus: getWhatsAppReminderStatus(user),
         }
       : {
           role: "CLIENT" as const,
           fullName: null,
           phone: null,
           ownerAccessGranted: false,
+          whatsappReminderStatus: "unasked" as const,
         };
   }),
+
+  setWhatsAppReminders: protectedProcedure
+    .input(z.object({ enabled: z.boolean() }))
+    .mutation(async ({ ctx, input }) => {
+      if (!ctx.user) {
+        throw new TRPCError({ code: "NOT_FOUND", message: "החשבון לא נמצא." });
+      }
+      const phone = input.enabled
+        ? normalizeIsraeliPhone(ctx.user.phone)
+        : null;
+      if (input.enabled && !phone) {
+        throw new TRPCError({
+          code: "PRECONDITION_FAILED",
+          message: "יש להוסיף מספר טלפון לפרופיל.",
+        });
+      }
+      const [updated] = await db
+        .update(tables.users)
+        .set(reminderPreferenceValues(phone))
+        .where(
+          and(
+            eq(tables.users.id, ctx.user.id),
+            phone && ctx.user.phone
+              ? eq(tables.users.phone, ctx.user.phone)
+              : undefined,
+          ),
+        )
+        .returning({ id: tables.users.id });
+      if (!updated) {
+        throw new TRPCError({
+          code: "CONFLICT",
+          message: "פרטי החשבון השתנו. רעננו ונסו שוב.",
+        });
+      }
+      return {
+        status: input.enabled ? ("enabled" as const) : ("disabled" as const),
+      };
+    }),
 
   getOwnerApprovalContact: protectedProcedure.query(async ({ ctx }) => {
     if (ctx.user?.role !== "OWNER" || ctx.user.ownerAccessGranted) return null;

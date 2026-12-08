@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
+import Link from "next/link";
 import { trpc } from "@/trpc/client";
 import type { AppointmentStatus } from "@spotz/api/schemas/appointment";
 
@@ -94,6 +95,55 @@ interface OutcomeProps {
   icon: string;
   title: string;
   subtitle?: string;
+}
+
+export function ReminderOptOut({
+  appointmentId,
+  token,
+  canUnsubscribe,
+}: {
+  appointmentId: string;
+  token: string;
+  canUnsubscribe: boolean;
+}) {
+  const utils = trpc.useUtils();
+  const unsubscribe = trpc.public.unsubscribeWhatsAppReminder.useMutation({
+    onSuccess: () => void utils.me.getProfile.invalidate(),
+  });
+
+  return (
+    <div className="mt-4 grid gap-2 border-t border-line pt-3 text-center text-sm">
+      {unsubscribe.isSuccess ? (
+        <p role="status" className="font-medium text-success">
+          תזכורות WhatsApp מ־Spotz הופסקו.
+        </p>
+      ) : canUnsubscribe ? (
+        <button
+          type="button"
+          disabled={unsubscribe.isPending}
+          onClick={() => unsubscribe.mutate({ appointmentId, token })}
+          className="min-h-11 justify-self-center rounded-lg px-3 font-medium text-owner underline underline-offset-4 disabled:opacity-60"
+        >
+          {unsubscribe.isPending
+            ? "מפסיקים תזכורות…"
+            : "הפסקת תזכורות WhatsApp מ־Spotz"}
+        </button>
+      ) : null}
+      {unsubscribe.error && (
+        <p role="alert" className="text-danger">
+          {unsubscribe.error.message}
+        </p>
+      )}
+      {(!canUnsubscribe || unsubscribe.isError) && (
+        <Link
+          href="/#whatsapp-reminders"
+          className="inline-flex min-h-11 items-center justify-self-center rounded-lg px-3 font-medium text-owner underline underline-offset-4"
+        >
+          ניהול תזכורות באזור האישי
+        </Link>
+      )}
+    </div>
+  );
 }
 
 function Outcome({ tone, icon, title, subtitle }: OutcomeProps): ReactNode {

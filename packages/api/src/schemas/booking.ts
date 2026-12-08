@@ -3,7 +3,7 @@ import { z } from "zod";
 /**
  * Input for creating an appointment. Bookings require an authenticated +
  * onboarded user, so the client's name/phone come from their profile (not the
- * request) — only the slot selection is sent.
+ * request). A booking may also save an explicit reminder preference.
  */
 export const serviceCalendarSchema = z.object({
   businessId: z.string().uuid(),
@@ -17,6 +17,7 @@ export const slotDateSchema = serviceCalendarSchema.extend({
 
 export const createAppointmentSchema = slotDateSchema.extend({
   time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, "שעה לא תקינה"),
+  whatsappReminders: z.boolean().optional(),
 });
 
 export type CreateAppointmentInput = z.infer<typeof createAppointmentSchema>;

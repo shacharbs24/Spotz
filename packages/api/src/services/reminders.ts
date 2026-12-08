@@ -52,6 +52,18 @@ export interface ReminderRunSummary {
 }
 
 const REMINDER_TYPE = "REMINDER_24H" as const;
+const missingConsent = "WhatsApp reminder consent missing for this recipient";
+
+function hasReminderConsent(
+  recipient: string,
+  profilePhone: string | null,
+  consentPhone: string | null,
+) {
+  return (
+    consentPhone === recipient &&
+    normalizeIsraeliPhone(profilePhone) === recipient
+  );
+}
 
 export async function sendDueAppointmentReminders(
   opts: { dryRun?: boolean } = {},
@@ -77,6 +89,8 @@ export async function sendDueAppointmentReminders(
       serviceName: tables.services.name,
       clientName: tables.clients.fullName,
       clientPhone: tables.clients.phone,
+      profilePhone: tables.users.phone,
+      consentPhone: tables.users.whatsappReminderPhone,
       messageStatus: tables.appointmentMessages.status,
       messageAttemptCount: tables.appointmentMessages.attemptCount,
       messageNextAttemptAt: tables.appointmentMessages.nextAttemptAt,
@@ -94,6 +108,7 @@ export async function sendDueAppointmentReminders(
       tables.clients,
       eq(tables.appointments.clientId, tables.clients.id),
     )
+    .leftJoin(tables.users, eq(tables.clients.userId, tables.users.id))
     .leftJoin(
       tables.appointmentMessages,
       and(
@@ -159,6 +174,19 @@ export async function sendDueAppointmentReminders(
       phone,
       confirmUrl,
     };
+
+    if (
+      phone &&
+      !hasReminderConsent(phone, row.profilePhone, row.consentPhone)
+    ) {
+      summary.skipped += 1;
+      summary.results.push({
+        ...base,
+        outcome: dryRun ? "WOULD_SKIP" : "SKIPPED",
+        reason: missingConsent,
+      });
+      continue;
+    }
 
     const existingRetryEligible = isReminderRetryEligible(
       {
@@ -265,14 +293,36 @@ export async function sendDueAppointmentReminders(
       continue;
     }
 
-    // --- Invalid phone → SKIPPED. ---
-    if (!phone) {
+    // Read consent again after claiming the reminder so an opt-out or phone
+    // change during a cron run is taken into account before contacting Meta.
+    const [currentRecipient] = phone
+      ? await db
+          .select({
+            bookingPhone: tables.clients.phone,
+            profilePhone: tables.users.phone,
+            consentPhone: tables.users.whatsappReminderPhone,
+          })
+          .from(tables.clients)
+          .innerJoin(tables.users, eq(tables.clients.userId, tables.users.id))
+          .where(eq(tables.clients.id, row.clientId))
+      : [];
+    const sendAllowed =
+      phone &&
+      currentRecipient &&
+      normalizeIsraeliPhone(currentRecipient.bookingPhone) === phone &&
+      hasReminderConsent(
+        phone,
+        currentRecipient.profilePhone,
+        currentRecipient.consentPhone,
+      );
+    if (!phone || !sendAllowed) {
+      const reason = phone ? missingConsent : skipReason;
       await db
         .update(tables.appointmentMessages)
         .set({
           status: "SKIPPED",
           nextAttemptAt: null,
-          errorMessage: skipReason,
+          errorMessage: reason,
           updatedAt: new Date(),
         })
         .where(eq(tables.appointmentMessages.id, claimed.id));
@@ -280,13 +330,14 @@ export async function sendDueAppointmentReminders(
       summary.results.push({
         ...base,
         outcome: "SKIPPED",
-        reason: skipReason,
+        reason,
       });
       continue;
     }
 
     // --- Send. ---
     try {
+      const sentAt = new Date();
       const { messageId } = await sendWhatsAppReminder({
         to: phone,
         clientName: row.clientName,
@@ -300,7 +351,8 @@ export async function sendDueAppointmentReminders(
         .update(tables.appointmentMessages)
         .set({
           status: "SENT",
-          sentAt: new Date(),
+          sentAt,
+          recipientPhone: phone,
           providerMessageId: messageId,
           nextAttemptAt: null,
           errorMessage: null,
