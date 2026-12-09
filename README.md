@@ -53,10 +53,17 @@ status transitions, reminder timing/retries and tokenized URLs, Israeli phone
 normalization, and the core booking/business schemas. GitHub Actions runs type
 checks, lint, and these tests on every push and pull request.
 
-The hourly production reminder trigger also runs through GitHub Actions. Configure
-the repository variable `APP_BASE_URL` with the production origin and the
-repository secret `CRON_SECRET` with the same bearer token configured in Vercel.
-Manual runs default to dry-run; scheduled runs call the production endpoint live.
+For timely production reminders, configure a scheduled HTTPS POST every 15 minutes
+(`*/15 * * * *`) to `/api/cron/reminders` on a production hostname that serves
+the route directly. Store a separate `REMINDER_SCHEDULER_SECRET` in Vercel and
+configure the scheduler to forward it as an `Authorization: Bearer <token>`
+header. This credential receives only aggregate run counts. First test with
+`?dryRun=1`, then remove the query parameter to send due reminders.
+
+The hourly GitHub Actions workflow is a fallback. Set the repository variable
+`APP_BASE_URL` to the production origin and the repository secret `CRON_SECRET`
+to the matching Vercel token. Manual runs default to dry-run. The sender claims
+each appointment atomically, so overlapping triggers can process the same window.
 
 The Clerk webhook also has a manual integration harness:
 
