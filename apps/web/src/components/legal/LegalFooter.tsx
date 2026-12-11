@@ -1,4 +1,7 @@
+"use client";
+
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { legalDetails } from "@/lib/legal";
 
 const legalLinks = [
@@ -8,12 +11,14 @@ const legalLinks = [
 ] as const;
 
 export function LegalFooter() {
+  const showOperator = usePathname() !== "/";
+
   return (
     <footer className="border-t border-line bg-surface-raised px-6 py-5 text-xs text-ink-muted">
       <div className="mx-auto flex w-full max-w-5xl flex-col items-center justify-between gap-3 text-center sm:flex-row sm:text-start">
         <p suppressHydrationWarning>
-          © {new Date().getFullYear()} {legalDetails.brandName} · מופעל על ידי{" "}
-          {legalDetails.operatorName}
+          © {new Date().getFullYear()} {legalDetails.brandName}
+          {showOperator && <> · מופעל על ידי {legalDetails.operatorName}</>}
         </p>
         <nav
           aria-label="מידע משפטי"

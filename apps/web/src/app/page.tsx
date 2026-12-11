@@ -91,13 +91,13 @@ function AgendaPreview() {
           },
           {
             time: "10:30",
-            service: "תספורת ועיצוב זקן",
+            service: "לק ג׳ל",
             status: "ממתין",
             tone: "bg-pending-soft text-pending",
           },
           {
             time: "12:00",
-            service: "עיצוב זקן",
+            service: "קעקוע",
             status: "מאושר",
             tone: "bg-success-soft text-success",
           },
